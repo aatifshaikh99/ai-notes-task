@@ -1,0 +1,854 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "AI Notes Management API",
+        "description": "Laravel 11 REST API for notes CRUD, Google Gemini AI summaries, and semantic search. Responses use a consistent JSON envelope: `{ \"success\": true|false, \"message\": \"...\", \"data\": {} }`. Authentication is not required.",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "http://127.0.0.1:8000",
+            "description": "Local API server"
+        }
+    ],
+    "paths": {
+        "/api/notes": {
+            "get": {
+                "tags": [
+                    "Notes"
+                ],
+                "summary": "List notes with pagination",
+                "description": "Returns a paginated list of notes. Supports optional keyword search on title and content.",
+                "operationId": "listNotes",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number (starts at 1)",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Items per page (max 100)",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 10,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Keyword search on title and content",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "laravel",
+                            "maxLength": 255
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Notes retrieved successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NoteListSuccess"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid query parameters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Notes"
+                ],
+                "summary": "Create a note",
+                "description": "Creates a new note. Automatically generates an embedding via Gemini when the API key is configured.",
+                "operationId": "createNote",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NoteInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Note created successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NoteSuccess"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                },
+                                "example": {
+                                    "success": false,
+                                    "message": "Validation failed",
+                                    "errors": {
+                                        "title": [
+                                            "The note title is required."
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/notes/{id}": {
+            "get": {
+                "tags": [
+                    "Notes"
+                ],
+                "summary": "Get a single note",
+                "description": "Returns one note by ID.",
+                "operationId": "getNote",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Note ID",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Note retrieved successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NoteSuccess"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Note not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Notes"
+                ],
+                "summary": "Update a note",
+                "description": "Updates title and content. Re-syncs the embedding when Gemini is available.",
+                "operationId": "updateNote",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NoteInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Note updated successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NoteSuccess"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Note not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Notes"
+                ],
+                "summary": "Delete a note",
+                "description": "Soft-deletes a note by ID.",
+                "operationId": "deleteNote",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Note deleted successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeleteSuccess"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Note not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/notes/{id}/summary": {
+            "post": {
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Generate AI summary",
+                "description": "Generates a concise summary using Google Gemini. If a summary already exists, returns the existing note without calling Gemini again. Uses stricter AI rate limiting.",
+                "operationId": "generateNoteSummary",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Summary generated or already exists",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NoteSuccess"
+                                },
+                                "examples": {
+                                    "generated": {
+                                        "summary": "New summary",
+                                        "value": {
+                                            "success": true,
+                                            "message": "AI summary generated successfully",
+                                            "data": {
+                                                "id": 1,
+                                                "title": "Laravel Notes",
+                                                "content": "Full note content...",
+                                                "ai_summary": "Short AI generated summary...",
+                                                "has_embedding": true,
+                                                "created_at": "2026-05-22T12:00:00.000000Z",
+                                                "updated_at": "2026-05-22T12:00:00.000000Z"
+                                            }
+                                        }
+                                    },
+                                    "exists": {
+                                        "summary": "Summary already exists",
+                                        "value": {
+                                            "success": true,
+                                            "message": "AI summary already exists",
+                                            "data": {
+                                                "id": 1,
+                                                "ai_summary": "Existing summary..."
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Note not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Note content empty",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "AI or API rate limit exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "AI service error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/notes/search": {
+            "post": {
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Semantic search",
+                "description": "AI-powered search by meaning using Gemini embeddings and cosine similarity. Notes without embeddings are excluded. Uses stricter AI rate limiting.",
+                "operationId": "semanticSearch",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SemanticSearchInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Search completed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SemanticSearchSuccess"
+                                },
+                                "examples": {
+                                    "results": {
+                                        "summary": "Matching notes",
+                                        "value": {
+                                            "success": true,
+                                            "message": "Semantic search completed successfully",
+                                            "data": {
+                                                "query": "laravel pagination",
+                                                "results": [
+                                                    {
+                                                        "id": 1,
+                                                        "title": "Laravel Pagination Guide",
+                                                        "content": "...",
+                                                        "ai_summary": null,
+                                                        "has_embedding": true,
+                                                        "similarity_score": 0.8724,
+                                                        "created_at": "2026-05-22T12:00:00.000000Z",
+                                                        "updated_at": "2026-05-22T12:00:00.000000Z"
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "empty": {
+                                        "summary": "No matches",
+                                        "value": {
+                                            "success": true,
+                                            "message": "No matching notes found",
+                                            "data": {
+                                                "query": "unknown topic",
+                                                "results": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed or no embeddings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                },
+                                "examples": {
+                                    "validation": {
+                                        "summary": "Missing query",
+                                        "value": {
+                                            "success": false,
+                                            "message": "Validation failed",
+                                            "errors": {
+                                                "query": [
+                                                    "A search query is required."
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "AI or API rate limit exceeded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "AI service error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "Note": {
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Laravel API Design"
+                    },
+                    "content": {
+                        "type": "string",
+                        "example": "Full note content here."
+                    },
+                    "ai_summary": {
+                        "type": "string",
+                        "example": "Short AI-generated summary.",
+                        "nullable": true
+                    },
+                    "has_embedding": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-05-22T12:00:00.000000Z"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-05-22T12:00:00.000000Z"
+                    }
+                },
+                "type": "object"
+            },
+            "NoteWithSimilarity": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/Note"
+                    },
+                    {
+                        "properties": {
+                            "similarity_score": {
+                                "type": "number",
+                                "format": "float",
+                                "example": 0.8724
+                            }
+                        },
+                        "type": "object"
+                    }
+                ]
+            },
+            "NoteInput": {
+                "required": [
+                    "title",
+                    "content"
+                ],
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "example": "My First Note",
+                        "maxLength": 255
+                    },
+                    "content": {
+                        "type": "string",
+                        "example": "This is the note body."
+                    }
+                },
+                "type": "object"
+            },
+            "SemanticSearchInput": {
+                "required": [
+                    "query"
+                ],
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "example": "laravel pagination",
+                        "maxLength": 500,
+                        "minLength": 2
+                    }
+                },
+                "type": "object"
+            },
+            "PaginationMeta": {
+                "properties": {
+                    "current_page": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "per_page": {
+                        "type": "integer",
+                        "example": 10
+                    },
+                    "total": {
+                        "type": "integer",
+                        "example": 25
+                    },
+                    "last_page": {
+                        "type": "integer",
+                        "example": 3
+                    }
+                },
+                "type": "object"
+            },
+            "ApiError": {
+                "properties": {
+                    "success": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Note not found"
+                    }
+                },
+                "type": "object"
+            },
+            "ValidationError": {
+                "properties": {
+                    "success": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Validation failed"
+                    },
+                    "errors": {
+                        "type": "object",
+                        "example": {
+                            "title": [
+                                "The note title is required."
+                            ]
+                        },
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "NoteSuccess": {
+                "properties": {
+                    "success": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Note retrieved successfully"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Note"
+                    }
+                },
+                "type": "object"
+            },
+            "NoteListSuccess": {
+                "properties": {
+                    "success": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Notes retrieved successfully"
+                    },
+                    "data": {
+                        "properties": {
+                            "notes": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/Note"
+                                }
+                            },
+                            "pagination": {
+                                "$ref": "#/components/schemas/PaginationMeta"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "DeleteSuccess": {
+                "properties": {
+                    "success": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Note deleted successfully"
+                    }
+                },
+                "type": "object"
+            },
+            "SemanticSearchSuccess": {
+                "properties": {
+                    "success": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Semantic search completed successfully"
+                    },
+                    "data": {
+                        "properties": {
+                            "query": {
+                                "type": "string",
+                                "example": "laravel pagination"
+                            },
+                            "results": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/NoteWithSimilarity"
+                                }
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "parameters": {
+            "page": {
+                "name": "page",
+                "in": "query",
+                "description": "Page number (optional, integer, min 1)",
+                "required": false,
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            },
+            "limit": {
+                "name": "limit",
+                "in": "query",
+                "description": "Items per page (optional, integer, min 1, max 100)",
+                "required": false,
+                "schema": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 1
+                }
+            },
+            "search": {
+                "name": "search",
+                "in": "query",
+                "description": "Keyword search (optional, string, max 255)",
+                "required": false,
+                "schema": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
+        "requestBodies": {
+            "SemanticSearchRequestBody": {
+                "description": "Semantic search query. Validated: query (required, string, min 2, max 500 characters).",
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/SemanticSearchInput"
+                        }
+                    }
+                }
+            },
+            "StoreNoteRequestBody": {
+                "description": "Create note payload. Validated fields: title (required, max 255), content (required).",
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/NoteInput"
+                        }
+                    }
+                }
+            },
+            "UpdateNoteRequestBody": {
+                "description": "Update note payload. Validated fields: title (required, max 255), content (required).",
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/NoteInput"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Notes",
+            "description": "Create, read, update, delete, and list notes"
+        },
+        {
+            "name": "AI",
+            "description": "AI-powered summary generation and semantic search"
+        }
+    ]
+}
